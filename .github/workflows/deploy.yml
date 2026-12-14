@@ -17,44 +17,25 @@ jobs:
       - name: Get files
         uses: actions/checkout@v4
 
-      - name: Unpack THE VERDICT project
+      - name: Unpack THE VERDICT
         run: |
           mkdir -p src_build www
-
           ZIP="THE_VERDICT_Level1_Voice_Subtitles_Update.zip"
-
           if [ ! -f "$ZIP" ]; then
             ZIP="the-verdict-level1.zip"
           fi
-
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: THE VERDICT ZIP was not found."
+            echo "ERROR: Game ZIP not found."
             exit 1
           fi
-
           unzip -q "$ZIP" -d src_build
 
-          echo "Extracted project contents:"
-          ls -la src_build
-
-      - name: Locate game files
-        run: |
-          INDEX=$(find src_build -type f \
-            -name index.html -print -quit)
-
+          INDEX=$(find src_build -type f -name index.html -print -quit)
           if [ -z "$INDEX" ]; then
             echo "ERROR: index.html not found."
             exit 1
           fi
-
-          GAME_DIR=$(dirname "$INDEX")
-
-          echo "Game directory: $GAME_DIR"
-
-          cp -R "$GAME_DIR"/. www/
-
-          echo "Game files:"
-          ls -la www
+          cp -R "$(dirname "$INDEX")"/. www/
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -70,9 +51,7 @@ jobs:
       - name: Create Android project
         run: |
           npm init -y
-
           npm install @capacitor/core@7 @capacitor/android@7
-
           npm install --save-dev @capacitor/cli@7
 
           cat > capacitor.config.json <<'EOF'
@@ -86,90 +65,32 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Configure Android repositories
+      - name: Configure landscape
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          files = [
-              Path("android/settings.gradle"),
-              Path("android/build.gradle")
-          ]
-
-          for p in files:
-              if not p.exists():
-                  continue
-
-              text = p.read_text()
-
-              if "mavenCentral()" not in text:
-                  text = text.replace(
-                      "google()",
-                      "google()\n        mavenCentral()"
-                  )
-
-              p.write_text(text)
-          PY
-
-      - name: Configure landscape orientation
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          text = p.read_text()
-
-          target = 'android:name=".MainActivity"'
-
-          if target not in text:
-              raise SystemExit("MainActivity declaration not found")
-
-          if "android:screenOrientation=" not in text:
-              text = text.replace(
-                  target,
-                  target + ' android:screenOrientation="landscape"'
-              )
-
-          p.write_text(text)
-          PY
+          sed -i 's/<activity /<activity android:screenOrientation="landscape" /' android/app/src/main/AndroidManifest.xml
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      - name: Build THE VERDICT APK
+      - name: Build signed Android APK
         working-directory: android
-        run: |
-          gradle assembleRelease \
-            --no-daemon \
-            --refresh-dependencies \
-            --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Name the APK
         run: |
-          APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk THE_VERDICT.apk
 
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: Release APK was not generated."
-            find android/app/build/outputs -type f
-            exit 1
-          fi
-
-          cp "$APK" THE_VERDICT.apk
-
-      - name: Keep APK as downloadable artifact
+      - name: Keep APK as download
         uses: actions/upload-artifact@v4
         with:
-          name: THE-VERDICT-ANDROID-APK
+          name: THE-VERDICT-APK
           path: THE_VERDICT.apk
-          if-no-files-found: error
-          retention-days: 30
 
-      - name: Publish downloadable GitHub Release
+      - name: Publish downloadable release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: THE VERDICT build ${{ github.run_number }}
           files: THE_VERDICT.apk
-          generate_release_notes: true
