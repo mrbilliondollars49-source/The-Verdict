@@ -23,15 +23,15 @@ jobs:
         with:
           node-version: 22
 
-      - name: Set up Java
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
 
       - name: Extract THE VERDICT
         run: |
-          mkdir extracted www
+          mkdir -p extracted www
 
           ZIP="THE_VERDICT_Level1_Voice_Subtitles_Update.zip"
 
@@ -56,7 +56,7 @@ jobs:
           ROOT=$(dirname "$INDEX")
           cp -R "$ROOT"/. www/
 
-      - name: Create Capacitor Android project
+      - name: Create Capacitor project
         run: |
           npm init -y
           npm install @capacitor/core@7 @capacitor/android@7
