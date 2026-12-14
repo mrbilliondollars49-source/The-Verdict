@@ -5,11 +5,16 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -25,15 +30,21 @@ jobs:
 
       - name: Extract THE VERDICT ZIP
         run: |
-          mkdir extracted site
+          mkdir -p extracted site
           unzip -q the-verdict-level1.zip -d extracted
+
           INDEX=$(find extracted -name index.html -print -quit)
+
           if [ -z "$INDEX" ]; then
-            echo "index.html not found in ZIP"
+            echo "ERROR: index.html was not found!"
             exit 1
           fi
+
           ROOT=$(dirname "$INDEX")
           cp -R "$ROOT"/. site/
+
+          echo "Game files extracted successfully!"
+          ls -la site/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -43,6 +54,12 @@ jobs:
         with:
           path: site
 
+      - name: Wait for artifact availability
+        run: sleep 60
+
       - name: Publish THE VERDICT
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
+          timeout: 600000
