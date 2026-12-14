@@ -1,0 +1,48 @@
+
+name: Extract and Deploy THE VERDICT
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Get repository files
+        uses: actions/checkout@v4
+
+      - name: Extract THE VERDICT ZIP
+        run: |
+          mkdir extracted site
+          unzip -q the-verdict-level1.zip -d extracted
+          INDEX=$(find extracted -name index.html -print -quit)
+          if [ -z "$INDEX" ]; then
+            echo "index.html not found in ZIP"
+            exit 1
+          fi
+          ROOT=$(dirname "$INDEX")
+          cp -R "$ROOT"/. site/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Publish THE VERDICT
+        id: deployment
+        uses: actions/deploy-pages@v4
