@@ -1,5 +1,5 @@
 
-name: Extract and Deploy THE VERDICT
+name: Build THE VERDICT Android APK
 
 on:
   push:
@@ -9,57 +9,94 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: github-pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Get repository files
         uses: actions/checkout@v4
 
-      - name: Extract THE VERDICT ZIP
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Extract THE VERDICT
         run: |
-          mkdir -p extracted site
-          unzip -q the-verdict-level1.zip -d extracted
+          mkdir extracted www
+
+          ZIP="THE_VERDICT_Level1_Voice_Subtitles_Update.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            ZIP="the-verdict-level1.zip"
+          fi
+
+          if [ ! -f "$ZIP" ]; then
+            echo "Game ZIP not found!"
+            exit 1
+          fi
+
+          unzip -q "$ZIP" -d extracted
 
           INDEX=$(find extracted -name index.html -print -quit)
 
           if [ -z "$INDEX" ]; then
-            echo "ERROR: index.html was not found!"
+            echo "index.html not found!"
             exit 1
           fi
 
           ROOT=$(dirname "$INDEX")
-          cp -R "$ROOT"/. site/
+          cp -R "$ROOT"/. www/
 
-          echo "Game files extracted successfully!"
-          ls -la site/
+      - name: Create Capacitor Android project
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/android@7
+          npm install --save-dev @capacitor/cli@7
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.theverdict.game",
+            "appName": "THE VERDICT",
+            "webDir": "www"
+          }
+          EOF
 
-      - name: Upload website
-        uses: actions/upload-pages-artifact@v4
+          npx cap add android
+          npx cap sync android
+
+      - name: Set landscape orientation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace(
+              'android:name=".MainActivity"',
+              'android:name=".MainActivity" android:screenOrientation="landscape"'
+          )
+          p.write_text(s)
+          PY
+
+      - name: Build Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload THE VERDICT APK
+        uses: actions/upload-artifact@v4
         with:
-          path: site
-
-      - name: Wait for artifact availability
-        run: sleep 60
-
-      - name: Publish THE VERDICT
-        id: deployment
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages
-          timeout: 600000
+          name: THE-VERDICT-ANDROID-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
